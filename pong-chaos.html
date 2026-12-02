@@ -13,10 +13,10 @@ p{font-size:14px;opacity:.85;margin:8px 12px;line-height:1.5}
 </style></head><body>
 <canvas id="c" width="800" height="500"></canvas>
 <p><b>Left player:</b> W / S &nbsp; <b>Right player:</b> ↑ / ↓ &nbsp; <b>Space:</b> start/pause &nbsp; <b>M:</b> toggle CPU for right side</p>
-<p><b style="color:#4cc9f0">2</b> extra ball &nbsp; <b style="color:#80ed99">+</b> longer paddle &nbsp; <b style="color:#ff595e">!</b> exploding ball &nbsp; <b style="color:#c77dff">S</b> faster paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> faster ball. Power-ups go to whoever hit the ball last. First to 7 wins.</p>
+<p><b style="color:#4cc9f0">2</b> Extra Ball &nbsp; <b style="color:#80ed99">+</b> Longer Paddle &nbsp; <b style="color:#ff595e">!</b> Exploding Ball &nbsp; <b style="color:#c77dff">S</b> Faster Paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> Faster Ball. Power-ups go to whoever hit the ball last. First to 12 wins.</p>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),W=800,H=500;
-const SH=14,PW=12,BASE=8,MAXS=12,WIN=7,BLAST=48;
+const SH=14,PW=12,BASE=8,MAXS=12,WIN=12,BLAST=25;
 const TYPES={multi:{col:'#4cc9f0',ch:'2'},long:{col:'#80ed99',ch:'+'},bomb:{col:'#ff595e',ch:'!'},speed:{col:'#c77dff',ch:'S'},fast:{col:'#ff9f1c',ch:'F'}};
 let ai=false,state='ready',balls=[],pups=[],fx=[],P=[],score=[0,0],pupT=4,keys={},serve=1;
 const mkP=s=>({x:s?W-30-PW:30,y:H/2-BASE*SH/2,segs:Array(BASE).fill(true),side:s,boost:0});
