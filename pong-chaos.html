@@ -8,29 +8,63 @@
 :root[data-theme="dark"]{--bg:#101216;--fg:#e8e8ea}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;text-align:center;padding-bottom:16px}
-canvas{background:#0b0d12;max-width:96%;border-radius:8px;margin-top:12px}
+#wrap{position:relative;width:min(96vw,800px);margin:12px auto 0}
+canvas{background:#0b0d12;width:100%;height:auto;display:block;border-radius:8px}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,13,18,.94);color:#e8e8ea;border-radius:8px}
+#menu.hide{display:none}
+#menu h1{margin:0;font-size:clamp(28px,6vw,46px);letter-spacing:1px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+.row span{font-size:14px;opacity:.7;width:100%}
+button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #3a4150;background:#1a1e27;color:#e8e8ea;cursor:pointer}
+button.on{background:#06d6a0;color:#0b0d12;border-color:#06d6a0;font-weight:600}
+#play{font-size:22px;padding:12px 48px;background:#ffd166;color:#0b0d12;border-color:#ffd166;font-weight:700}
+#diffs.off{opacity:.35;pointer-events:none}
+small{opacity:.65;font-size:12px;max-width:80%;line-height:1.5}
 p{font-size:14px;opacity:.85;margin:8px 12px;line-height:1.5}
 </style></head><body>
+<div id="wrap">
 <canvas id="c" width="800" height="500"></canvas>
-<p><b>Left player:</b> W / S &nbsp; <b>Right player:</b> ↑ / ↓ &nbsp; <b>Space:</b> start/pause &nbsp; <b>M:</b> toggle CPU for right side</p>
+<div id="menu">
+  <h1>PONG CHAOS</h1>
+  <div class="row" id="modes"><button data-v="cpu" class="on">1 Player vs CPU</button><button data-v="2p">2 Players</button></div>
+  <div class="row" id="diffs"><span>CPU difficulty</span><button data-v="easy" class="on">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
+  <button id="play">PLAY</button>
+  <small>Left: W / S &nbsp; Right (2 players): ↑ / ↓ &nbsp; Space: pause &nbsp; Esc: back to menu</small>
+</div></div>
 <p><b style="color:#4cc9f0">2</b> Extra Ball &nbsp; <b style="color:#80ed99">+</b> Longer Paddle &nbsp; <b style="color:#ff595e">!</b> Exploding Ball &nbsp; <b style="color:#c77dff">S</b> Faster Paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> Faster Ball. Power-ups go to whoever hit the ball last. First to 12 wins.</p>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),W=800,H=500;
 const SH=14,PW=12,BASE=8,MAXS=12,WIN=12,BLAST=25;
 const TYPES={multi:{col:'#4cc9f0',ch:'2'},long:{col:'#80ed99',ch:'+'},bomb:{col:'#ff595e',ch:'!'},speed:{col:'#c77dff',ch:'S'},fast:{col:'#ff9f1c',ch:'F'}};
-let ai=false,state='ready',balls=[],pups=[],fx=[],P=[],score=[0,0],pupT=4,keys={},serve=1;
+/* CPU difficulty: spd = paddle speed, react = seconds between decisions, err = aim error in px,
+   dead = deadzone, pred = predicts where the ball will land, smart = aims with a surviving segment */
+const DIFF={
+  easy:{spd:.75,react:0,err:0,dead:10,pred:0,smart:0},
+  medium:{spd:1,react:.15,err:35,dead:12,pred:1,smart:0},
+  hard:{spd:1.15,react:.05,err:10,dead:6,pred:1,smart:1}
+};
+let mode='cpu',diff='easy',ai=true,state='menu',balls=[],pups=[],fx=[],P=[],score=[0,0],pupT=4,keys={},serve=1,aiT=0,aiTgt=H/2;
 const mkP=s=>({x:s?W-30-PW:30,y:H/2-BASE*SH/2,segs:Array(BASE).fill(true),side:s,boost:0});
 const mkB=d=>({x:W/2,y:H/2,vx:d*320,vy:(Math.random()-.5)*240,r:7,exp:false,last:d>0?0:1});
-function resetRound(){P=[mkP(0),mkP(1)];balls=[mkB(serve)];pups=[];fx=[];pupT=4}
+function resetRound(){P=[mkP(0),mkP(1)];balls=[mkB(serve)];pups=[];fx=[];pupT=4;aiT=0}
 function resetAll(){score=[0,0];serve=1;resetRound()}
 resetAll();
-addEventListener('keydown',e=>{
-  keys[e.key]=true;initAudio();
-  if(['ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();
-  if(e.key===' '){ if(state==='over'){resetAll();state='play'} else state=state==='play'?'pause':'play' }
-  if(e.key.toLowerCase()==='m')ai=!ai;
-});
-addEventListener('keyup',e=>keys[e.key]=false);
+
+/* menu */
+const menu=document.getElementById('menu');
+function pick(id,fn){
+  document.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>{
+    document.querySelectorAll('#'+id+' button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');fn(b.dataset.v);
+  });
+}
+pick('modes',v=>{mode=v;ai=v==='cpu';document.getElementById('diffs').classList.toggle('off',!ai)});
+pick('diffs',v=>diff=v);
+function startGame(){ai=mode==='cpu';resetAll();state='play';menu.classList.add('hide');document.getElementById('play').blur()}
+function showMenu(){state='menu';menu.classList.remove('hide')}
+document.getElementById('play').onclick=startGame;
+
+/* sound */
 let AC=null;
 function initAudio(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}
 function beep(f,d,type,vol){
@@ -40,8 +74,39 @@ function beep(f,d,type,vol){
   gn.gain.setValueAtTime(vol||.15,t);gn.gain.exponentialRampToValueAtTime(.001,t+d);
   o.connect(gn);gn.connect(AC.destination);o.start();o.stop(t+d);
 }
-function explode(p,y){beep(80,.4,'sawtooth',.3);
-  p.segs.forEach((a,i)=>{ if(Math.abs(p.y+i*SH+SH/2-y)<=BLAST)p.segs[i]=false });
+addEventListener('click',initAudio);
+addEventListener('keydown',e=>{
+  keys[e.key]=true;initAudio();
+  if(['ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();
+  if(e.key==='Escape')showMenu();
+  if(e.key===' '){
+    if(state==='over')startGame();
+    else if(state==='play'||state==='pause')state=state==='play'?'pause':'play';
+  }
+});
+addEventListener('keyup',e=>keys[e.key]=false);
+
+/* CPU brain */
+function landY(b,p){
+  const t=(p.x-b.x)/b.vx,lo=6+b.r,R=H-6-b.r-lo;
+  let y=(b.y+b.vy*t-lo)%(2*R);if(y<0)y+=2*R;if(y>R)y=2*R-y;return y+lo;
+}
+function aiThink(p){
+  const D=DIFF[diff];let b=null,bt=1e9;
+  for(const q of balls)if(q.vx>0){const t=(p.x-q.x)/q.vx;if(t<bt){bt=t;b=q}}
+  let y=D.pred?H/2:balls[0].y;
+  if(b)y=(D.pred?landY(b,p):b.y)+(Math.random()-.5)*2*D.err;
+  return y;
+}
+function aimOff(p){
+  const n=p.segs.length;let best=-1,bd=1e9;
+  if(DIFF[diff].smart)for(let i=0;i<n;i++)if(p.segs[i]){const d=Math.abs(i+.5-n/2);if(d<bd){bd=d;best=i}}
+  return best<0?n*SH/2:(best+.5)*SH;
+}
+
+function explode(p,y){
+  beep(80,.4,'sawtooth',.3);
+  p.segs.forEach((a,i)=>{if(Math.abs(p.y+i*SH+SH/2-y)<=BLAST)p.segs[i]=false});
   fx.push({x:p.side?p.x:p.x+PW,y,t:0});
 }
 function hit(p,b){
@@ -60,10 +125,13 @@ function update(dt){
     let v=0;
     if(i===0)v=((keys.s||keys.S)?1:0)-((keys.w||keys.W)?1:0);
     else if(ai){
-      const tgt=balls.reduce((m,b)=>b.vx>0&&(!m||b.x>m.x)?b:m,null)||balls[0];
-      const d=tgt.y-(p.y+p.segs.length*SH/2);v=Math.abs(d)>10?Math.sign(d)*0.75:0;
+      const D=DIFF[diff];aiT-=dt;
+      if(aiT<=0){aiT=D.react;aiTgt=aiThink(p)}
+      const d=aiTgt-(p.y+aimOff(p));
+      v=Math.abs(d)>D.dead?Math.sign(d)*D.spd:0;
     } else v=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
-    p.boost=Math.max(0,p.boost-dt);p.y+=v*380*(p.boost>0?1.7:1)*dt;
+    p.boost=Math.max(0,p.boost-dt);
+    p.y+=v*380*(p.boost>0?1.7:1)*dt;
     p.y=Math.max(6,Math.min(H-6-p.segs.length*SH,p.y));
   });
   for(const b of [...balls]){
@@ -92,7 +160,7 @@ function update(dt){
       const scorer=b.x<0?1:0;score[scorer]++;beep(180,.3,'sawtooth',.2);serve=scorer?-1:1;
       balls.splice(balls.indexOf(b),1);
       if(score[scorer]>=WIN){state='over';return}
-      if(!balls.length){resetRound()}
+      if(!balls.length)resetRound();
     }
   }
   pupT-=dt;
@@ -111,7 +179,8 @@ function draw(){
   txt(score[0],W/2-60,36,36,'#8d99ae');txt(score[1],W/2+60,36,36,'#8d99ae');
   P.forEach(p=>{
     g.fillStyle=p.side?'#ffd166':'#06d6a0';
-    g.shadowColor='#c77dff';g.shadowBlur=p.boost>0?16:0;let i=0;const n=p.segs.length;
+    g.shadowColor='#c77dff';g.shadowBlur=p.boost>0?16:0;
+    let i=0;const n=p.segs.length;
     while(i<n){
       if(!p.segs[i]){i++;continue}
       let j=i;while(j<n&&p.segs[j])j++;
@@ -119,16 +188,16 @@ function draw(){
       i=j;
     }
   });
-  g.shadowBlur=0;pups.forEach(u=>{const t=TYPES[u.type];
+  g.shadowBlur=0;
+  pups.forEach(u=>{const t=TYPES[u.type];
     g.globalAlpha=u.life<3?(Math.sin(u.life*12)>0?1:.3):1;
     g.fillStyle=t.col;g.beginPath();g.arc(u.x,u.y,16,0,7);g.fill();txt(t.ch,u.x,u.y+1,20,'#0b0d12');g.globalAlpha=1});
   fx.forEach(f=>{g.strokeStyle=`rgba(255,89,94,${1-f.t/.4})`;g.lineWidth=4;g.beginPath();g.arc(f.x,f.y,BLAST*(f.t/.4),0,7);g.stroke();g.lineWidth=1});
   balls.forEach(b=>{g.fillStyle=b.exp?'#ff595e':'#fff';g.shadowColor=b.exp?'#ff595e':'transparent';g.shadowBlur=b.exp?18:0;
     g.beginPath();g.arc(b.x,b.y,b.r+(b.exp?2:0),0,7);g.fill();g.shadowBlur=0});
-  txt(ai?'Right: CPU':'Right: Player 2',W-90,H-14,13,'#8d99ae');
-  if(state==='ready')txt('Press SPACE to start',W/2,H/2+60,26);
-  if(state==='pause')txt('Paused',W/2,H/2+60,26);
-  if(state==='over')txt((score[0]>score[1]?'Left':'Right')+' player wins! SPACE to replay',W/2,H/2+60,26);
+  txt(ai?'Right: CPU ('+diff+')':'Right: Player 2',W-100,H-18,13,'#8d99ae');
+  if(state==='pause')txt('Paused (Space to resume, Esc for menu)',W/2,H/2+60,24);
+  if(state==='over')txt((score[0]>score[1]?'Left':'Right')+' player wins! Space to replay, Esc for menu',W/2,H/2+60,22);
 }
 let last=performance.now();
 (function loop(t){const dt=Math.min((t-last)/1000,.04);last=t;if(state==='play')update(dt);draw();requestAnimationFrame(loop)})(last);
