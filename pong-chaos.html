@@ -31,11 +31,11 @@ p{font-size:14px;opacity:.85;margin:8px 12px;line-height:1.5}
   <button id="play">PLAY</button>
   <small>Left: W / S &nbsp; Right (2 players): ↑ / ↓ &nbsp; Space: pause &nbsp; Esc: back to menu</small>
 </div></div>
-<p><b style="color:#4cc9f0">2</b> Extra Ball &nbsp; <b style="color:#80ed99">+</b> Longer Paddle &nbsp; <b style="color:#ff595e">!</b> Exploding Ball &nbsp; <b style="color:#c77dff">S</b> Faster Paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> Faster Ball. Power-ups go to whoever hit the ball last. First to 12 wins.</p>
+<p><b style="color:#4cc9f0">2</b> Extra Ball &nbsp; <b style="color:#80ed99">+</b> Longer Paddle (10s) &nbsp; <b style="color:#f72585">–</b> Shorter Opponent (10s) &nbsp; <b style="color:#ff595e">!</b> exploding ball &nbsp; <b style="color:#c77dff">S</b> faster paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> faster ball. Power-ups go to whoever hit the ball last. First to 12 wins.</p>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),W=800,H=500;
-const SH=14,PW=12,BASE=8,MAXS=12,WIN=12,BLAST=25;
-const TYPES={multi:{col:'#4cc9f0',ch:'2'},long:{col:'#80ed99',ch:'+'},bomb:{col:'#ff595e',ch:'!'},speed:{col:'#c77dff',ch:'S'},fast:{col:'#ff9f1c',ch:'F'}};
+const SH=14,PW=12,BASE=8,MAXS=12,WIN=12,BLAST=30;
+const TYPES={multi:{col:'#4cc9f0',ch:'2'},long:{col:'#80ed99',ch:'+'},bomb:{col:'#ff595e',ch:'!'},speed:{col:'#c77dff',ch:'S'},fast:{col:'#ff9f1c',ch:'F'},short:{col:'#f72585',ch:'–'}};
 /* CPU difficulty: spd = paddle speed, react = seconds between decisions, err = aim error in px,
    dead = deadzone, pred = predicts where the ball will land, smart = aims with a surviving segment */
 const DIFF={
@@ -44,9 +44,9 @@ const DIFF={
   hard:{spd:1.15,react:.05,err:10,dead:6,pred:1,smart:1}
 };
 let mode='cpu',diff='easy',ai=true,state='menu',balls=[],pups=[],fx=[],P=[],score=[0,0],pupT=4,keys={},serve=1,aiT=0,aiTgt=H/2;
-const mkP=s=>({x:s?W-30-PW:30,y:H/2-BASE*SH/2,segs:Array(BASE).fill(true),side:s,boost:0});
+const mkP=s=>({x:s?W-30-PW:30,y:H/2-BASE*SH/2,segs:Array(BASE).fill(true),side:s,boost:0,mods:[]});
 const mkB=d=>({x:W/2,y:H/2,vx:d*320,vy:(Math.random()-.5)*240,r:7,exp:false,last:d>0?0:1});
-function resetRound(){P=[mkP(0),mkP(1)];balls=[mkB(serve)];pups=[];fx=[];pupT=4;aiT=0}
+function resetRound(){P=[mkP(0),mkP(1)];balls=[mkB(serve)];pups=[];fx=[];pupT=6;aiT=0}
 function resetAll(){score=[0,0];serve=1;resetRound()}
 resetAll();
 
@@ -116,9 +116,20 @@ function hit(p,b){
   b.x=p.side?p.x-b.r:p.x+PW+b.r;b.last=p.side;beep(520,.08,'square',.15);
   if(b.exp){explode(p,b.y);b.exp=false}
 }
+const MOD_TIME=10;
 function grow(p){
-  if(p.segs.length>=MAXS)return;
+  if(p.segs.length>MAXS-4)return;
   p.segs.unshift(true,true);p.segs.push(true,true);p.y-=2*SH;
+  p.mods.push({type:'long',t:MOD_TIME});
+}
+function shrink(p){
+  if(p.segs.length<8)return;
+  const top=p.segs.splice(0,2),bot=p.segs.splice(-2);p.y+=2*SH;
+  p.mods.push({type:'short',t:MOD_TIME,top,bot});
+}
+function revert(p,m){
+  if(m.type==='long'){p.segs.splice(0,2);p.segs.splice(-2);p.y+=2*SH}
+  else{p.segs.unshift(...m.top);p.segs.push(...m.bot);p.y-=2*SH}
 }
 function update(dt){
   P.forEach((p,i)=>{
@@ -131,6 +142,9 @@ function update(dt){
       v=Math.abs(d)>D.dead?Math.sign(d)*D.spd:0;
     } else v=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);
     p.boost=Math.max(0,p.boost-dt);
+    p.mods.forEach(m=>m.t-=dt);
+    p.mods.filter(m=>m.t<=0).forEach(m=>revert(p,m));
+    p.mods=p.mods.filter(m=>m.t>0);
     p.y+=v*380*(p.boost>0?1.7:1)*dt;
     p.y=Math.max(6,Math.min(H-6-p.segs.length*SH,p.y));
   });
@@ -149,6 +163,7 @@ function update(dt){
         const me=P[b.last];
         if(u.type==='multi')balls.push({...b,x:u.x,y:u.y,vy:-b.vy||150,exp:false});
         if(u.type==='long')grow(me);
+        if(u.type==='short')shrink(P[1-b.last]);
         if(u.type==='bomb')b.exp=true;
         if(u.type==='speed')me.boost=8;
         if(u.type==='fast'){b.vx*=1.4;b.vy*=1.4}
@@ -167,7 +182,7 @@ function update(dt){
   if(pupT<=0&&pups.length<2){
     const k=Object.keys(TYPES);
     pups.push({x:W/2+(Math.random()-.5)*200,y:70+Math.random()*(H-140),type:k[Math.floor(Math.random()*k.length)],life:10});
-    pupT=5+Math.random()*3;
+    pupT=10+Math.random()*2;
   }
   pups.forEach(u=>u.life-=dt);pups=pups.filter(u=>u.life>0);
   fx.forEach(f=>f.t+=dt);fx=fx.filter(f=>f.t<0.4);
