@@ -28,13 +28,15 @@ p{font-size:14px;opacity:.85;margin:8px 12px;line-height:1.5}
   <h1>PONG CHAOS</h1>
   <div class="row" id="modes"><button data-v="cpu" class="on">1 Player vs CPU</button><button data-v="2p">2 Players</button></div>
   <div class="row" id="diffs"><span>CPU difficulty</span><button data-v="easy" class="on">Easy</button><button data-v="medium">Medium</button><button data-v="hard">Hard</button></div>
+  <div class="row" id="goals"><span>Play to</span><button data-v="7" class="on">7</button><button data-v="9">9</button><button data-v="12">12</button></div>
   <button id="play">PLAY</button>
   <small>Left: W / S &nbsp; Right (2 players): ↑ / ↓ &nbsp; Space: pause &nbsp; Esc: back to menu</small>
 </div></div>
 <p><b style="color:#4cc9f0">2</b> Extra Ball &nbsp; <b style="color:#80ed99">+</b> Longer Paddle (10s) &nbsp; <b style="color:#f72585">–</b> Shorter Opponent (10s) &nbsp; <b style="color:#ff595e">!</b> exploding ball &nbsp; <b style="color:#c77dff">S</b> faster paddle (8s) &nbsp; <b style="color:#ff9f1c">F</b> faster ball. Power-ups go to whoever hit the ball last. First to 12 wins.</p>
 <script>
 const c=document.getElementById('c'),g=c.getContext('2d'),W=800,H=500;
-const SH=14,PW=12,BASE=8,MAXS=12,WIN=12,BLAST=30;
+const SH=14,PW=12,BASE=8,MAXS=12,BLAST=30;
+let win=7;
 const TYPES={multi:{col:'#4cc9f0',ch:'2'},long:{col:'#80ed99',ch:'+'},bomb:{col:'#ff595e',ch:'!'},speed:{col:'#c77dff',ch:'S'},fast:{col:'#ff9f1c',ch:'F'},short:{col:'#f72585',ch:'–'}};
 /* CPU difficulty: spd = paddle speed, react = seconds between decisions, err = aim error in px,
    dead = deadzone, pred = predicts where the ball will land, smart = aims with a surviving segment */
@@ -45,9 +47,11 @@ const DIFF={
 };
 let mode='cpu',diff='easy',ai=true,state='menu',balls=[],pups=[],fx=[],P=[],score=[0,0],pupT=4,keys={},serve=1,aiT=0,aiTgt=H/2;
 const mkP=s=>({x:s?W-30-PW:30,y:H/2-BASE*SH/2,segs:Array(BASE).fill(true),side:s,boost:0,mods:[]});
-const mkB=d=>({x:W/2,y:H/2,vx:d*320,vy:(Math.random()-.5)*240,r:7,exp:false,last:d>0?0:1});
+let speedMul=1;
+const sf=()=>speedMul;
+const mkB=d=>({x:W/2,y:H/2,vx:d*320*sf(),vy:(Math.random()-.5)*240*sf(),r:7,exp:false,last:d>0?0:1});
 function resetRound(){P=[mkP(0),mkP(1)];balls=[mkB(serve)];pups=[];fx=[];pupT=6;aiT=0}
-function resetAll(){score=[0,0];serve=1;resetRound()}
+function resetAll(){score=[0,0];serve=1;speedMul=1;resetRound()}
 resetAll();
 
 /* menu */
@@ -60,6 +64,7 @@ function pick(id,fn){
 }
 pick('modes',v=>{mode=v;ai=v==='cpu';document.getElementById('diffs').classList.toggle('off',!ai)});
 pick('diffs',v=>diff=v);
+pick('goals',v=>win=+v);
 function startGame(){ai=mode==='cpu';resetAll();state='play';menu.classList.add('hide');document.getElementById('play').blur()}
 function showMenu(){state='menu';menu.classList.remove('hide')}
 document.getElementById('play').onclick=startGame;
@@ -111,7 +116,7 @@ function explode(p,y){
 }
 function hit(p,b){
   const len=p.segs.length*SH,rel=(b.y-(p.y+len/2))/(len/2);
-  const sp=Math.min(Math.hypot(b.vx,b.vy)*1.05,700),a=rel*1.0,dir=p.side?-1:1;
+  const old=speedMul;speedMul=Math.min(2.5,speedMul+.05);const sp=Math.min(Math.hypot(b.vx,b.vy)*speedMul/old,1200),a=rel*1.0,dir=p.side?-1:1;
   b.vx=dir*sp*Math.cos(a);b.vy=sp*Math.sin(a);
   b.x=p.side?p.x-b.r:p.x+PW+b.r;b.last=p.side;beep(520,.08,'square',.15);
   if(b.exp){explode(p,b.y);b.exp=false}
@@ -174,7 +179,7 @@ function update(dt){
     if(b.x<-20||b.x>W+20){
       const scorer=b.x<0?1:0;score[scorer]++;beep(180,.3,'sawtooth',.2);serve=scorer?-1:1;
       balls.splice(balls.indexOf(b),1);
-      if(score[scorer]>=WIN){state='over';return}
+      if(score[scorer]>=win){state='over';return}
       if(!balls.length)resetRound();
     }
   }
@@ -211,6 +216,7 @@ function draw(){
   balls.forEach(b=>{g.fillStyle=b.exp?'#ff595e':'#fff';g.shadowColor=b.exp?'#ff595e':'transparent';g.shadowBlur=b.exp?18:0;
     g.beginPath();g.arc(b.x,b.y,b.r+(b.exp?2:0),0,7);g.fill();g.shadowBlur=0});
   txt(ai?'Right: CPU ('+diff+')':'Right: Player 2',W-100,H-18,13,'#8d99ae');
+  txt('First to '+win+'  |  Ball speed x'+sf().toFixed(2),W/2,H-18,13,'#8d99ae');
   if(state==='pause')txt('Paused (Space to resume, Esc for menu)',W/2,H/2+60,24);
   if(state==='over')txt((score[0]>score[1]?'Left':'Right')+' player wins! Space to replay, Esc for menu',W/2,H/2+60,22);
 }
